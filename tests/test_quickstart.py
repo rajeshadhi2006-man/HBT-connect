@@ -32,3 +32,4 @@ def test_quickstart_state_endpoint():
         assert "vms" in data
         assert "ssh" in data
         assert "vpn_profiles" in data
+        assert "windows_ovpn_files" in data

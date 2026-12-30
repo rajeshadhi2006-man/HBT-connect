@@ -92,7 +92,8 @@ async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const apiClient = {
-  getQuickstartState: () => requestJson<QuickstartState>("/api/v1/quickstart/state"),
+  getQuickstartState: (probe = false) =>
+    requestJson<QuickstartState>(`/api/v1/quickstart/state?probe=${probe ? "true" : "false"}`),
   quickConnectAll: (payload: {
     vbox_uuid?: string;
     ssh_host?: string;
@@ -101,6 +102,7 @@ export const apiClient = {
     ssh_password?: string;
     ovpn_profile_name?: string;
     ovpn_content?: string;
+    windows_ovpn_path?: string;
   }) =>
     requestJson<QuickConnectResponse>("/api/v1/quickstart/connect", {
       method: "POST",

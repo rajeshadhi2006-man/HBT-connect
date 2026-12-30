@@ -1,6 +1,6 @@
 """Quickstart one-click connect API routes."""
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
@@ -18,12 +18,16 @@ class QuickConnectRequest(BaseModel):
     ssh_password: str | None = Field(default=None, max_length=256)
     ovpn_profile_name: str | None = Field(default=None, max_length=80)
     ovpn_content: str | None = Field(default=None, max_length=100000)
+    windows_ovpn_path: str | None = Field(default=None, max_length=512)
 
 
 @router.get("/state")
-def quickstart_state(db: Session = Depends(get_db)) -> dict:
-    """Return simplified VM, SSH, VPN, and active target status."""
-    return get_quickstart_state(db)
+def quickstart_state(
+    probe: bool = Query(default=False),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Return simplified VM, auto-discovered Kali IP, Windows .ovpn, and VPN status."""
+    return get_quickstart_state(db, probe_network=probe)
 
 
 @router.post("/connect")
@@ -31,7 +35,7 @@ def quickstart_connect(
     payload: QuickConnectRequest,
     db: Session = Depends(get_db),
 ) -> dict:
-    """Run one-click VM + SSH + Kali Agent + HTB VPN connection pipeline."""
+    """Run one-click VM + Auto-IP + SSH + Kali Agent + HTB VPN connection pipeline."""
     try:
         return run_one_click_connect(db, **payload.model_dump())
     except (ValueError, FileNotFoundError) as exc:

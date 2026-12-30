@@ -339,6 +339,10 @@ export interface QuickstartState {
     agent_status: string;
   };
   vpn_profiles: VpnProfileMeta[];
+  windows_ovpn_files: Array<{
+    name: string;
+    path: string;
+  }>;
   vpn_status: VpnLiveStatus | null;
   active_target: {
     id: number;
