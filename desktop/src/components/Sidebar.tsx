@@ -1,7 +1,10 @@
+import { useState } from "react";
 import {
   Activity,
   BookOpen,
   CalendarCheck,
+  ChevronDown,
+  ChevronUp,
   Crosshair,
   Flag,
   LayoutDashboard,
@@ -12,30 +15,31 @@ import {
   Settings,
   Shield,
   Terminal,
+  Zap,
 } from "lucide-react";
 import type { NavSectionId } from "../types/status";
 
 export interface NavItem {
   id: NavSectionId;
   label: string;
-  phase: string;
-  ready: boolean;
+  essential: boolean;
   icon: typeof LayoutDashboard;
 }
 
 export const NAV_ITEMS: NavItem[] = [
-  { id: "dashboard", label: "Dashboard", phase: "Phase 1", ready: true, icon: LayoutDashboard },
-  { id: "vm-manager", label: "Virtual Machine Manager", phase: "Phase 2", ready: true, icon: MonitorCog },
-  { id: "vpn-manager", label: "VPN Manager", phase: "Phase 3", ready: true, icon: Shield },
-  { id: "network-monitor", label: "Network Monitor", phase: "Phase 3", ready: true, icon: Network },
-  { id: "remote-terminal", label: "Remote Terminal", phase: "Phase 4", ready: true, icon: Terminal },
-  { id: "target-manager", label: "HTB Target Manager", phase: "Phase 4", ready: true, icon: Crosshair },
-  { id: "reconnaissance", label: "Reconnaissance", phase: "Phase 4", ready: true, icon: Radar },
-  { id: "ctf-workspace", label: "CTF Workspace", phase: "Phase 5", ready: true, icon: BookOpen },
-  { id: "flags-writeups", label: "Flags & Write-ups", phase: "Phase 5", ready: true, icon: Flag },
-  { id: "daily-progress", label: "Daily Progress", phase: "Phase 5", ready: true, icon: CalendarCheck },
-  { id: "activity-logs", label: "Activity Logs", phase: "Phase 1", ready: true, icon: ScrollText },
-  { id: "settings", label: "Settings", phase: "Phase 1", ready: true, icon: Settings },
+  { id: "quick-connect", label: "Quick Connect", essential: true, icon: Zap },
+  { id: "dashboard", label: "Dashboard", essential: true, icon: LayoutDashboard },
+  { id: "remote-terminal", label: "Remote Terminal", essential: true, icon: Terminal },
+  { id: "target-manager", label: "HTB Targets", essential: true, icon: Crosshair },
+  { id: "reconnaissance", label: "Reconnaissance", essential: true, icon: Radar },
+  { id: "ctf-workspace", label: "CTF Notes", essential: true, icon: BookOpen },
+  { id: "flags-writeups", label: "Flags & Write-ups", essential: false, icon: Flag },
+  { id: "vm-manager", label: "VirtualBox VMs", essential: false, icon: MonitorCog },
+  { id: "vpn-manager", label: "VPN Manager", essential: false, icon: Shield },
+  { id: "network-monitor", label: "Network Monitor", essential: false, icon: Network },
+  { id: "daily-progress", label: "Daily Progress", essential: false, icon: CalendarCheck },
+  { id: "activity-logs", label: "Activity Logs", essential: false, icon: ScrollText },
+  { id: "settings", label: "Settings", essential: true, icon: Settings },
 ];
 
 interface SidebarProps {
@@ -44,6 +48,12 @@ interface SidebarProps {
 }
 
 export function Sidebar({ activeSection, onSelect }: SidebarProps) {
+  const [showAllTools, setShowAllTools] = useState(false);
+
+  const visibleItems = showAllTools
+    ? NAV_ITEMS
+    : NAV_ITEMS.filter((item) => item.essential || item.id === activeSection);
+
   return (
     <aside className="flex h-full w-64 shrink-0 flex-col border-r border-soc-border bg-soc-secondary">
       <div className="flex items-center gap-3 border-b border-soc-border px-5 py-4">
@@ -54,12 +64,12 @@ export function Sidebar({ activeSection, onSelect }: SidebarProps) {
           <h1 className="font-heading text-base font-bold tracking-wider text-soc-text">
             HTB CONNECT
           </h1>
-          <p className="font-mono text-[11px] text-soc-muted">SOC LAB CONTROLLER</p>
+          <p className="font-mono text-[11px] text-soc-muted">SIMPLE LAB CONTROL</p>
         </div>
       </div>
 
       <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-4">
-        {NAV_ITEMS.map((item) => {
+        {visibleItems.map((item) => {
           const Icon = item.icon;
           const active = activeSection === item.id;
           return (
@@ -67,31 +77,32 @@ export function Sidebar({ activeSection, onSelect }: SidebarProps) {
               key={item.id}
               type="button"
               onClick={() => onSelect(item.id)}
-              className={`flex w-full items-center justify-between rounded-md px-3 py-2 text-left text-sm transition-colors ${
+              className={`flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-left text-sm transition-colors ${
                 active
                   ? "border border-soc-green/40 bg-soc-green/10 text-soc-green"
                   : "border border-transparent text-soc-muted hover:bg-soc-card hover:text-soc-text"
               }`}
             >
-              <span className="flex items-center gap-2.5 truncate">
-                <Icon className="h-4 w-4 shrink-0" />
-                <span className="truncate font-medium">{item.label}</span>
-              </span>
-              {!item.ready && (
-                <span className="ml-2 shrink-0 rounded bg-soc-card px-1.5 py-0.5 font-mono text-[10px] text-soc-muted">
-                  {item.phase}
-                </span>
-              )}
+              <Icon className="h-4 w-4 shrink-0" />
+              <span className="truncate font-medium">{item.label}</span>
             </button>
           );
         })}
       </nav>
 
-      <div className="border-t border-soc-border px-4 py-3 font-mono text-[11px] text-soc-muted">
-        <div className="flex items-center justify-between">
-          <span>BUILD</span>
-          <span className="text-soc-cyan">v0.1.0-phase1</span>
-        </div>
+      <div className="border-t border-soc-border p-3">
+        <button
+          type="button"
+          onClick={() => setShowAllTools((v) => !v)}
+          className="flex w-full items-center justify-between rounded border border-soc-border bg-soc-card px-3 py-2 font-mono text-xs text-soc-cyan hover:border-soc-cyan"
+        >
+          <span>{showAllTools ? "Simple Mode" : "All 13 Lab Tools"}</span>
+          {showAllTools ? (
+            <ChevronUp className="h-3.5 w-3.5" />
+          ) : (
+            <ChevronDown className="h-3.5 w-3.5" />
+          )}
+        </button>
       </div>
     </aside>
   );

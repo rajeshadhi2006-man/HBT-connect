@@ -14,6 +14,8 @@ import type {
   KaliLiveStatus,
   NetworkMonitorSnapshot,
   ProgressSummary,
+  QuickConnectResponse,
+  QuickstartState,
   ReconPreviewResult,
   ReconProfileItem,
   ScanHistoryItem,
@@ -90,6 +92,20 @@ async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const apiClient = {
+  getQuickstartState: () => requestJson<QuickstartState>("/api/v1/quickstart/state"),
+  quickConnectAll: (payload: {
+    vbox_uuid?: string;
+    ssh_host?: string;
+    ssh_port?: number;
+    ssh_username?: string;
+    ssh_password?: string;
+    ovpn_profile_name?: string;
+    ovpn_content?: string;
+  }) =>
+    requestJson<QuickConnectResponse>("/api/v1/quickstart/connect", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
   getHealth: () => requestJson<HealthResponse>("/api/v1/health"),
   getDashboardStatus: () => requestJson<DashboardStatusResponse>("/api/v1/dashboard/status"),
   getVirtualBoxVms: () => requestJson<VirtualMachineInfo[]>("/api/v1/virtualbox/vms"),

@@ -1,4 +1,5 @@
 export type NavSectionId =
+  | "quick-connect"
   | "dashboard"
   | "vm-manager"
   | "vpn-manager"
@@ -319,6 +320,44 @@ export interface ProgressSummary {
     hard: number;
   };
   history: DailyProgressDay[];
+}
+
+export interface QuickstartState {
+  vms: Array<{
+    vbox_uuid: string;
+    name: string;
+    state: string;
+    is_kali_selected: boolean;
+    ip_hint: string | null;
+  }>;
+  suggested_vm_uuid: string | null;
+  ssh: {
+    host: string | null;
+    port: number;
+    username: string;
+    public_key: string | null;
+    agent_status: string;
+  };
+  vpn_profiles: VpnProfileMeta[];
+  vpn_status: VpnLiveStatus | null;
+  active_target: {
+    id: number;
+    name: string;
+    target_ip: string | null;
+    status: string;
+  } | null;
+}
+
+export interface QuickConnectResponse {
+  connected: boolean;
+  kali_ip: string;
+  vm_name: string;
+  vpn_status: VpnLiveStatus | null;
+  steps: Array<{
+    step: string;
+    ok: boolean;
+    detail: string;
+  }>;
 }
 
 export interface VpnStatusSummary {

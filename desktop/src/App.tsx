@@ -9,6 +9,7 @@ import { DailyProgressPage } from "./pages/DailyProgressPage";
 import { DashboardPage } from "./pages/DashboardPage";
 import { FlagsWriteupsPage } from "./pages/FlagsWriteupsPage";
 import { NetworkMonitorPage } from "./pages/NetworkMonitorPage";
+import { QuickConnectPage } from "./pages/QuickConnectPage";
 import { ReconnaissancePage } from "./pages/ReconnaissancePage";
 import { RemoteTerminalPage } from "./pages/RemoteTerminalPage";
 import { SettingsPage } from "./pages/SettingsPage";
@@ -18,7 +19,7 @@ import { VpnManagerPage } from "./pages/VpnManagerPage";
 import type { NavSectionId } from "./types/status";
 
 export function App() {
-  const [activeSection, setActiveSection] = useState<NavSectionId>("dashboard");
+  const [activeSection, setActiveSection] = useState<NavSectionId>("quick-connect");
   const [tokenInput, setTokenInput] = useState("");
   const { status, vms, loading, error, wsConnected, refresh } = useDashboardStatus();
 
@@ -62,6 +63,8 @@ export function App() {
     }
 
     switch (activeSection) {
+      case "quick-connect":
+        return <QuickConnectPage onNavigate={setActiveSection} onRefreshDashboard={refresh} />;
       case "dashboard":
         return <DashboardPage status={status} vms={vms} error={error} />;
       case "vm-manager":

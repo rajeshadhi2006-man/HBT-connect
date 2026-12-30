@@ -7,6 +7,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import select
 
 from app.api.ctf_progress_routes import router as ctf_progress_router
+from app.api.quickstart_routes import router as quickstart_router
 from app.api.routes import router as api_router
 from app.api.routes import ws_router
 from app.api.targets_recon_routes import router as targets_recon_router
@@ -112,6 +113,7 @@ def create_app() -> FastAPI:
     app.include_router(vpn_network_router)
     app.include_router(targets_recon_router)
     app.include_router(ctf_progress_router)
+    app.include_router(quickstart_router)
     app.include_router(ws_router)
     app.include_router(terminal_ws_router)
     return app
