@@ -34,6 +34,7 @@ export function QuickConnectPage({ onNavigate, onRefreshDashboard }: QuickConnec
   const [uploadedOvpnName, setUploadedOvpnName] = useState("");
   const [uploadedOvpnContent, setUploadedOvpnContent] = useState("");
   const [showOptions, setShowOptions] = useState(false);
+  const [needsPasswordPrompt, setNeedsPasswordPrompt] = useState(false);
 
   const [quickTargetName, setQuickTargetName] = useState("");
   const [quickTargetIp, setQuickTargetIp] = useState("");
@@ -124,14 +125,19 @@ export function QuickConnectPage({ onNavigate, onRefreshDashboard }: QuickConnec
       });
       setSshPassword("");
       setUploadedOvpnContent("");
+      setNeedsPasswordPrompt(false);
       setResult(res);
       await loadState(false);
       await onRefreshDashboard();
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Connection failed";
       setError(msg);
-      if (msg.toLowerCase().includes("authentication") || msg.toLowerCase().includes("password")) {
-        setShowOptions(true);
+      if (
+        msg.toLowerCase().includes("authentication") ||
+        msg.toLowerCase().includes("password") ||
+        msg.toLowerCase().includes("sudo")
+      ) {
+        setNeedsPasswordPrompt(true);
       }
     } finally {
       setConnecting(false);
@@ -171,6 +177,8 @@ export function QuickConnectPage({ onNavigate, onRefreshDashboard }: QuickConnec
   const activeVm = state?.vms.find((v) => v.vbox_uuid === selectedVmUuid) ?? state?.vms[0];
   const vpnConnected = state?.vpn_status?.status === "connected";
   const agentConnected = state?.ssh.agent_status === "connected";
+  const showFirstTimePassword =
+    !agentConnected || state?.vpn_sudo_ready === false || needsPasswordPrompt;
 
   const detectedOvpnLabel = uploadedOvpnName
     ? uploadedOvpnName
@@ -255,8 +263,8 @@ export function QuickConnectPage({ onNavigate, onRefreshDashboard }: QuickConnec
           </div>
         </div>
 
-        {/* First-time password box shown automatically until SSH key is paired */}
-        {!agentConnected && (
+        {/* First-time password box shown until SSH + OpenVPN sudoers are paired */}
+        {showFirstTimePassword && (
           <div className="mt-5 flex flex-wrap items-center gap-3 rounded-lg border border-soc-cyan/30 bg-soc-secondary p-3.5">
             <div className="min-w-0 flex-1">
               <div className="font-mono text-xs font-semibold text-soc-cyan">

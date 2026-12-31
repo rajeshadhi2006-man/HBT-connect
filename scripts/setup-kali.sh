@@ -30,14 +30,18 @@ fi
 
 echo "[4/5] Configuring scoped sudoers rule for OpenVPN (non-destructive)..."
 OPENVPN_BIN="$(command -v openvpn || echo /usr/sbin/openvpn)"
-KILL_BIN="$(command -v kill || echo /usr/bin/kill)"
+KILL_BIN="/usr/bin/kill"
+if [[ ! -x "${KILL_BIN}" && -x /bin/kill ]]; then
+  KILL_BIN="/bin/kill"
+fi
 SUDOERS_FILE="/etc/sudoers.d/htb-connect-openvpn"
-if [[ ! -f "${SUDOERS_FILE}" ]]; then
-  echo "${USER} ALL=(root) NOPASSWD: ${OPENVPN_BIN}, ${KILL_BIN}" | sudo tee "${SUDOERS_FILE}" >/dev/null
-  sudo chmod 440 "${SUDOERS_FILE}"
-  echo "Created ${SUDOERS_FILE} for passwordless OpenVPN control."
+echo "${USER} ALL=(root) NOPASSWD: ${OPENVPN_BIN}, ${KILL_BIN}" | sudo tee "${SUDOERS_FILE}" >/dev/null
+sudo chmod 440 "${SUDOERS_FILE}"
+if sudo visudo -cf "${SUDOERS_FILE}" >/dev/null 2>&1; then
+  echo "Verified ${SUDOERS_FILE} for passwordless OpenVPN control."
 else
-  echo "${SUDOERS_FILE} already exists; leaving untouched."
+  echo "Warning: ${SUDOERS_FILE} failed visudo validation; removing."
+  sudo rm -f "${SUDOERS_FILE}"
 fi
 
 echo "[5/5] Verifying network interfaces..."

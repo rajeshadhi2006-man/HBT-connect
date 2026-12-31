@@ -214,21 +214,27 @@ def _ensure_kali_openvpn_sudoers(db: Session, ssh_password: str | None) -> str |
     """Verify openvpn is available and passwordless sudo is configured on Kali (non-destructive)."""
     client, _ = open_ssh_client(db, timeout=8.0)
     try:
-        _sin, sout, _serr = client.exec_command("sudo -n openvpn --version >/dev/null 2>&1 && echo OK || echo NEED_SUDO", timeout=6)
+        _sin, sout, _serr = client.exec_command(
+            "sudo -n /usr/sbin/openvpn --version >/dev/null 2>&1 && echo OK || echo NEED_SUDO",
+            timeout=6,
+        )
         status_line = sout.read().decode("utf-8", errors="ignore").strip()
         if "OK" in status_line:
             return "OpenVPN sudoers already ready."
         if not ssh_password:
-            return "OpenVPN may require passwordless sudo (run setup-kali.sh or enter 1st-time password once)."
+            raise PermissionError(
+                "Passwordless sudo for OpenVPN is not yet configured on Kali. Enter your Kali password once above and click CONNECT ALL."
+            )
 
-        # Configure scoped sudoers for openvpn & kill without logging or storing password
+        # Configure scoped sudoers with absolute paths (never shell builtin 'kill') and validate with visudo
         setup_cmd = (
-            "sudo -S sh -c '"
+            "sudo -S -p '' sh -c '"
             "TARGET_USER=${SUDO_USER:-$USER}; "
-            "OVPN=$(command -v openvpn || echo /usr/sbin/openvpn); "
-            "KILLB=$(command -v kill || echo /usr/bin/kill); "
+            "OVPN=$(PATH=/usr/sbin:/sbin:/usr/bin:/bin command -v openvpn || echo /usr/sbin/openvpn); "
+            "KILLB=/usr/bin/kill; [ ! -x \"$KILLB\" ] && [ -x /bin/kill ] && KILLB=/bin/kill; "
             "echo \"$TARGET_USER ALL=(root) NOPASSWD: $OVPN, $KILLB\" > /etc/sudoers.d/htb-connect-openvpn && "
-            "chmod 440 /etc/sudoers.d/htb-connect-openvpn'"
+            "chmod 440 /etc/sudoers.d/htb-connect-openvpn && "
+            "visudo -cf /etc/sudoers.d/htb-connect-openvpn'"
         )
         sin, sout, serr = client.exec_command(setup_cmd, timeout=10)
         sin.write(ssh_password + "\n")
@@ -240,11 +246,13 @@ def _ensure_kali_openvpn_sudoers(db: Session, ssh_password: str | None) -> str |
                 actor="operator",
                 action="kali_sudoers_configured",
                 resource_type="device",
-                details="Configured scoped passwordless sudo for openvpn/kill on Kali.",
+                details="Configured scoped passwordless sudo for /usr/sbin/openvpn and kill on Kali.",
             )
             return "Configured scoped OpenVPN sudo access on Kali."
         err_txt = serr.read().decode("utf-8", errors="ignore").strip()
-        return f"OpenVPN sudo setup note: {err_txt or 'check sudo permissions'}"
+        raise PermissionError(
+            f"Could not configure OpenVPN sudoers on Kali ({err_txt or 'check Kali password'})."
+        )
     finally:
         client.close()
 
@@ -259,9 +267,19 @@ def get_quickstart_state(db: Session, probe_network: bool = False) -> dict:
     targets = list_targets(db)
 
     vpn_status = None
+    vpn_sudo_ready = True
     if conn.get("agent_status") == "connected":
         try:
             vpn_status = get_vpn_status(db)
+            client, _ = open_ssh_client(db, timeout=4.0)
+            try:
+                _s, sout, _e = client.exec_command(
+                    "sudo -n /usr/sbin/openvpn --version >/dev/null 2>&1 && echo OK || echo NEED_SUDO",
+                    timeout=4,
+                )
+                vpn_sudo_ready = "OK" in sout.read().decode("utf-8", errors="ignore")
+            finally:
+                client.close()
         except Exception:
             vpn_status = None
 
@@ -293,6 +311,7 @@ def get_quickstart_state(db: Session, probe_network: bool = False) -> dict:
         "vpn_profiles": profiles,
         "windows_ovpn_files": windows_ovpn,
         "vpn_status": vpn_status,
+        "vpn_sudo_ready": vpn_sudo_ready,
         "active_target": {
             "id": active_target.id,
             "name": active_target.name,

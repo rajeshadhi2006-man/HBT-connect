@@ -2,6 +2,7 @@
 
 import os
 import re
+import shutil
 import signal
 import subprocess
 import time
@@ -116,6 +117,17 @@ def get_vpn_status() -> dict:
     }
 
 
+def _resolve_openvpn_bin() -> str:
+    return shutil.which("openvpn") or "/usr/sbin/openvpn"
+
+
+def _resolve_kill_bin() -> str:
+    for candidate in ("/usr/bin/kill", "/bin/kill"):
+        if os.path.exists(candidate):
+            return candidate
+    return "/usr/bin/kill"
+
+
 def _run_privileged(args: list[str], timeout: int = 10) -> subprocess.CompletedProcess:
     """Run command directly as root or non-interactively via sudo -n."""
     cmd = args if os.geteuid() == 0 else ["sudo", "-n", *args]
@@ -133,6 +145,7 @@ def disconnect_vpn() -> dict:
     if pid:
         candidate_pids.add(pid)
 
+    kill_bin = _resolve_kill_bin()
     for target_pid in candidate_pids:
         if not _is_pid_running(target_pid):
             continue
@@ -140,7 +153,7 @@ def disconnect_vpn() -> dict:
             if os.geteuid() == 0:
                 os.kill(target_pid, signal.SIGTERM)
             else:
-                _run_privileged(["kill", "-TERM", str(target_pid)], timeout=5)
+                _run_privileged([kill_bin, "-TERM", str(target_pid)], timeout=5)
             stopped_pids.append(target_pid)
         except OSError:
             continue
@@ -177,7 +190,7 @@ def connect_vpn(profile_filename: str, wait_seconds: int = 8) -> dict:
 
     proc = _run_privileged(
         [
-            "openvpn",
+            _resolve_openvpn_bin(),
             "--config",
             str(config_path),
             "--daemon",

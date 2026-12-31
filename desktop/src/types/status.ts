@@ -344,6 +344,7 @@ export interface QuickstartState {
     path: string;
   }>;
   vpn_status: VpnLiveStatus | null;
+  vpn_sudo_ready?: boolean;
   active_target: {
     id: number;
     name: string;
@@ -357,6 +358,7 @@ export interface QuickConnectResponse {
   kali_ip: string;
   vm_name: string;
   vpn_status: VpnLiveStatus | null;
+  vpn_sudo_ready?: boolean;
   steps: Array<{
     step: string;
     ok: boolean;
