@@ -8,6 +8,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import select
 
+from app.api.ai_unit_routes import router as ai_unit_router
 from app.api.ctf_progress_routes import router as ctf_progress_router
 from app.api.quickstart_routes import router as quickstart_router
 from app.api.routes import router as api_router
@@ -123,6 +124,7 @@ def create_app() -> FastAPI:
     app.include_router(targets_recon_router)
     app.include_router(ctf_progress_router)
     app.include_router(quickstart_router)
+    app.include_router(ai_unit_router)
     app.include_router(ws_router)
     app.include_router(terminal_ws_router)
 

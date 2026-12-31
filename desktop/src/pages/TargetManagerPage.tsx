@@ -266,6 +266,33 @@ export function TargetManagerPage({ onRefreshDashboard }: TargetManagerPageProps
                       </button>
                     )}
 
+                    {target.target_ip && (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          setFeedback({ tone: "ok", text: `Running AI auto-enumeration for ${target.name} (${target.target_ip})...` });
+                          try {
+                            const res = await apiClient.autoEnumerateTarget(target.id);
+                            await loadAll();
+                            await onRefreshDashboard();
+                            setFeedback({
+                              tone: "ok",
+                              text: `AI Enum complete for ${res.target_name}: ${res.discovered_services}`,
+                            });
+                          } catch (err) {
+                            setFeedback({
+                              tone: "err",
+                              text: err instanceof Error ? err.message : "Auto-enumeration failed",
+                            });
+                          }
+                        }}
+                        className="inline-flex items-center gap-1 rounded border border-soc-green/40 bg-soc-green/10 px-3 py-1 font-mono text-xs text-soc-green hover:bg-soc-green/20"
+                      >
+                        <Sparkles className="h-3.5 w-3.5" />
+                        Run AI Enum
+                      </button>
+                    )}
+
                     {target.status !== "completed" && (
                       <button
                         type="button"

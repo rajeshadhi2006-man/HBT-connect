@@ -1,4 +1,7 @@
 import type {
+  AiUnitAnalyzeResponse,
+  AiUnitRunReport,
+  AiUnitState,
   AuditLogEntry,
   AutoEnumerateResponse,
   AutonomousConfigState,
@@ -8,6 +11,7 @@ import type {
   DailyProgressDay,
   DashboardStatusResponse,
   DetailedVirtualMachineInfo,
+  ExternalTerminalLaunchResponse,
   FlagMaskedItem,
   HealthResponse,
   HtbTargetItem,
@@ -388,6 +392,44 @@ export const apiClient = {
       body: JSON.stringify(payload),
     }),
   getAuditLogs: (limit = 50) => requestJson<AuditLogEntry[]>(`/api/v1/audit-logs?limit=${limit}`),
+  openExternalKaliTerminal: () =>
+    requestJson<ExternalTerminalLaunchResponse>("/api/v1/terminal/open-external", {
+      method: "POST",
+    }),
+  getAiUnitState: () => requestJson<AiUnitState>("/api/v1/ai-unit/state"),
+  updateAiUnitConfig: (payload: {
+    activated?: boolean;
+    execution_mode?: "full_authorized" | "guided";
+    provider?: "built_in" | "gemini" | "openai" | "anthropic" | "ollama";
+    model?: string;
+    endpoint_url?: string;
+    api_key?: string;
+    authorized_link?: string;
+    target_ip?: string;
+    target_name?: string;
+    authorization_confirmed?: boolean;
+  }) =>
+    requestJson<AiUnitState>("/api/v1/ai-unit/config", {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    }),
+  runAiUnit: (payload: {
+    target_id?: number;
+    authorized_link?: string;
+    target_ip?: string;
+    target_name?: string;
+    activate_now?: boolean;
+    authorization_confirmed?: boolean;
+  }) =>
+    requestJson<AiUnitRunReport>("/api/v1/ai-unit/run", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  analyzeAiUnitTerminal: (payload: { question: string; terminal_output?: string }) =>
+    requestJson<AiUnitAnalyzeResponse>("/api/v1/ai-unit/analyze", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
   getSettings: () => requestJson<SettingItem[]>("/api/v1/settings"),
   updateSetting: (payload: {
     key: string;

@@ -20,6 +20,7 @@ import type { NavSectionId } from "./types/status";
 
 export function App() {
   const [activeSection, setActiveSection] = useState<NavSectionId>("quick-connect");
+  const [openAiInTerminal, setOpenAiInTerminal] = useState(false);
   const [tokenInput, setTokenInput] = useState("");
   const { status, vms, loading, error, wsConnected, refresh } = useDashboardStatus();
 
@@ -64,7 +65,15 @@ export function App() {
 
     switch (activeSection) {
       case "quick-connect":
-        return <QuickConnectPage onRefreshDashboard={refresh} />;
+        return (
+          <QuickConnectPage
+            onRefreshDashboard={refresh}
+            onOpenTerminal={(withAi = false) => {
+              setOpenAiInTerminal(withAi);
+              setActiveSection("remote-terminal");
+            }}
+          />
+        );
       case "dashboard":
         return <DashboardPage status={status} vms={vms} error={error} />;
       case "vm-manager":
@@ -74,7 +83,7 @@ export function App() {
       case "network-monitor":
         return <NetworkMonitorPage />;
       case "remote-terminal":
-        return <RemoteTerminalPage />;
+        return <RemoteTerminalPage initialAiOpen={openAiInTerminal} />;
       case "target-manager":
         return <TargetManagerPage onRefreshDashboard={refresh} />;
       case "reconnaissance":

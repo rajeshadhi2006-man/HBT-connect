@@ -37,7 +37,7 @@ from app.services.target_service import (
     stop_challenge_session,
     update_target,
 )
-from app.services.terminal_service import run_ssh_terminal_websocket
+from app.services.terminal_service import open_external_ssh_terminal, run_ssh_terminal_websocket
 
 router = APIRouter(prefix="/api/v1", tags=["targets-recon-terminal"])
 terminal_ws_router = APIRouter()
@@ -188,6 +188,17 @@ def terminal_command_history(
 ) -> list[CommandHistoryOut]:
     rows = db.scalars(select(CommandHistory).order_by(CommandHistory.id.desc()).limit(limit)).all()
     return [CommandHistoryOut.model_validate(r) for r in rows]
+
+
+@router.post("/terminal/open-external")
+def launch_external_kali_terminal(db: Session = Depends(get_db)) -> dict:
+    """Open a native OS terminal window connected over SSH to the selected Kali VM."""
+    try:
+        return open_external_ssh_terminal(db)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Failed to launch external Kali terminal: {exc}") from exc
 
 
 @terminal_ws_router.websocket("/ws/terminal/{session_id}")

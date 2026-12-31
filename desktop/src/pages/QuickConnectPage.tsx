@@ -1,24 +1,33 @@
 import { useCallback, useEffect, useState, type ChangeEvent } from "react";
 import {
+  Bot,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
+  ExternalLink,
   FileUp,
   Monitor,
   Plug,
   PowerOff,
   RefreshCw,
   Shield,
+  Terminal,
   Zap,
 } from "lucide-react";
 import { apiClient } from "../services/api";
-import type { AutonomousConfigState, QuickConnectResponse, QuickstartState } from "../types/status";
+import type {
+  AiUnitState,
+  AutonomousConfigState,
+  QuickConnectResponse,
+  QuickstartState,
+} from "../types/status";
 
 interface QuickConnectPageProps {
   onRefreshDashboard: () => Promise<void>;
+  onOpenTerminal: (withAi?: boolean) => void;
 }
 
-export function QuickConnectPage({ onRefreshDashboard }: QuickConnectPageProps) {
+export function QuickConnectPage({ onRefreshDashboard, onOpenTerminal }: QuickConnectPageProps) {
   const [state, setState] = useState<QuickstartState | null>(null);
   const [selectedVmUuid, setSelectedVmUuid] = useState("");
   const [sshHost, setSshHost] = useState("");
@@ -34,7 +43,13 @@ export function QuickConnectPage({ onRefreshDashboard }: QuickConnectPageProps) 
 
   const [probing, setProbing] = useState(false);
   const [connecting, setConnecting] = useState(false);
+  const [launchingNativeTerm, setLaunchingNativeTerm] = useState(false);
   const [autonomous, setAutonomous] = useState<AutonomousConfigState | null>(null);
+  const [aiState, setAiState] = useState<AiUnitState | null>(null);
+  const [aiLink, setAiLink] = useState("");
+  const [aiTargetIp, setAiTargetIp] = useState("");
+  const [aiConfirmed, setAiConfirmed] = useState(false);
+  const [aiActivating, setAiActivating] = useState(false);
   const [result, setResult] = useState<QuickConnectResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -42,12 +57,17 @@ export function QuickConnectPage({ onRefreshDashboard }: QuickConnectPageProps) 
     async (probe = false) => {
       if (probe) setProbing(true);
       try {
-        const [data, autoCfg] = await Promise.all([
+        const [data, autoCfg, aiCfg] = await Promise.all([
           apiClient.getQuickstartState(probe),
           apiClient.getAutonomousStatus(),
+          apiClient.getAiUnitState(),
         ]);
         setState(data);
         setAutonomous(autoCfg);
+        setAiState(aiCfg);
+        setAiLink((prev) => prev || aiCfg.authorized_link || "");
+        setAiTargetIp((prev) => prev || aiCfg.target_ip || "");
+        setAiConfirmed((prev) => prev || aiCfg.authorization_confirmed);
         if (!selectedVmUuid && data.suggested_vm_uuid) {
           setSelectedVmUuid(data.suggested_vm_uuid);
         }
@@ -143,6 +163,50 @@ export function QuickConnectPage({ onRefreshDashboard }: QuickConnectPageProps) 
   ) => {
     const updated = await apiClient.updateAutonomousConfig({ [field]: value });
     setAutonomous(updated);
+  };
+
+  const handleOpenExternalTerminal = async () => {
+    setLaunchingNativeTerm(true);
+    setError(null);
+    try {
+      await apiClient.openExternalKaliTerminal();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not launch native SSH window");
+    } finally {
+      setLaunchingNativeTerm(false);
+    }
+  };
+
+  const handleActivateAiAndLaunch = async (openTerminalImmediately: boolean) => {
+    setAiActivating(true);
+    setError(null);
+    try {
+      const updated = await apiClient.updateAiUnitConfig({
+        activated: true,
+        execution_mode: "full_authorized",
+        authorized_link: aiLink.trim(),
+        target_ip: aiTargetIp.trim(),
+        authorization_confirmed: aiConfirmed,
+      });
+      setAiState(updated);
+      if (openTerminalImmediately) {
+        onOpenTerminal(true);
+      } else {
+        await apiClient.runAiUnit({
+          authorized_link: aiLink.trim(),
+          target_ip: aiTargetIp.trim(),
+          activate_now: true,
+          authorization_confirmed: aiConfirmed,
+        });
+        await loadState(false);
+        await onRefreshDashboard();
+        onOpenTerminal(true);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to activate AI Kali Unit");
+    } finally {
+      setAiActivating(false);
+    }
   };
 
   const activeVm = state?.vms.find((v) => v.vbox_uuid === selectedVmUuid) ?? state?.vms[0];
@@ -294,8 +358,40 @@ export function QuickConnectPage({ onRefreshDashboard }: QuickConnectPageProps) 
           )}
         </div>
 
+        {/* Kali Terminal Quick Launch Actions */}
+        <div className="mt-4 flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            disabled={!agentConnected}
+            onClick={() => onOpenTerminal(false)}
+            className="inline-flex flex-1 items-center justify-center gap-2 rounded-lg border border-soc-cyan/50 bg-soc-cyan/10 px-4 py-3 font-mono text-xs font-semibold text-soc-cyan transition hover:bg-soc-cyan/20 disabled:opacity-40"
+          >
+            <Terminal className="h-4 w-4" />
+            Open Kali VM Terminal
+          </button>
+
+          <button
+            type="button"
+            disabled={!agentConnected || launchingNativeTerm}
+            onClick={() => void handleOpenExternalTerminal()}
+            className="inline-flex items-center justify-center gap-2 rounded-lg border border-soc-border bg-soc-secondary px-4 py-3 font-mono text-xs font-semibold text-soc-text transition hover:border-soc-cyan hover:text-soc-cyan disabled:opacity-40"
+          >
+            <ExternalLink className="h-4 w-4" />
+            {launchingNativeTerm ? "Opening SSH Window..." : "Pop-Out Native SSH Window"}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onOpenTerminal(true)}
+            className="inline-flex items-center justify-center gap-2 rounded-lg border border-soc-green/50 bg-soc-green/10 px-4 py-3 font-mono text-xs font-semibold text-soc-green transition hover:bg-soc-green/20"
+          >
+            <Bot className="h-4 w-4" />
+            Open Kali Terminal + AI Unit
+          </button>
+        </div>
+
         <p className="mt-3 font-mono text-[11px] text-soc-muted">
-          Once connected, you can minimize or close this window and work directly inside your Kali Linux VM terminal—the 24/7 Windows service keeps your connection active.
+          Once connected, open your Kali terminal directly above or minimize this window—the 24/7 Windows service keeps your connection active.
         </p>
 
         {error && (
@@ -439,6 +535,92 @@ export function QuickConnectPage({ onRefreshDashboard }: QuickConnectPageProps) 
               </div>
             </div>
           )}
+        </div>
+      </section>
+
+      {/* Authorized AI Kali Unit Activation Card */}
+      <section className="rounded-xl border border-soc-green/35 bg-soc-card p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-soc-border pb-3">
+          <div className="flex items-center gap-2.5">
+            <Bot className="h-5 w-5 text-soc-green" />
+            <div>
+              <h3 className="font-heading text-base font-bold text-soc-text">
+                AI Kali Unit (Authorized HTB Lab Automation)
+              </h3>
+              <p className="text-xs text-soc-muted">
+                Activate the AI unit on an authorized Hack The Box challenge URL or HTB lab IP (`10.129.x.x`) to enumerate services inside Kali and open ready-to-run terminal commands.
+              </p>
+            </div>
+          </div>
+          <span
+            className={`rounded border px-2.5 py-1 font-mono text-[11px] font-semibold uppercase ${
+              aiState?.activated
+                ? "border-soc-green/50 bg-soc-green/15 text-soc-green"
+                : "border-soc-border bg-soc-secondary text-soc-muted"
+            }`}
+          >
+            {aiState?.activated ? "UNIT ACTIVE" : "UNIT STANDBY"}
+          </span>
+        </div>
+
+        <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-3">
+          <div className="md:col-span-2">
+            <label className="block font-mono text-[11px] text-soc-muted">
+              Authorized HTB Link (e.g. https://app.hackthebox.com/machines/Dancing)
+            </label>
+            <input
+              type="text"
+              value={aiLink}
+              onChange={(e) => setAiLink(e.target.value)}
+              placeholder="https://app.hackthebox.com/starting-point or HTB machine URL"
+              className="mt-1 w-full rounded border border-soc-border bg-soc-bg px-3 py-2 font-mono text-xs text-soc-text focus:border-soc-cyan focus:outline-none"
+            />
+          </div>
+          <div>
+            <label className="block font-mono text-[11px] text-soc-muted">
+              HTB Target IP (VPN lab range)
+            </label>
+            <input
+              type="text"
+              value={aiTargetIp}
+              onChange={(e) => setAiTargetIp(e.target.value)}
+              placeholder="10.129.x.x"
+              className="mt-1 w-full rounded border border-soc-border bg-soc-bg px-3 py-2 font-mono text-xs text-soc-text focus:border-soc-cyan focus:outline-none"
+            />
+          </div>
+        </div>
+
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+          <label className="flex cursor-pointer items-center gap-2 font-mono text-xs text-soc-text">
+            <input
+              type="checkbox"
+              checked={aiConfirmed}
+              onChange={(e) => setAiConfirmed(e.target.checked)}
+              className="accent-soc-green"
+            />
+            I confirm this HTB target/link is an authorized Hack The Box lab environment.
+          </label>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={aiActivating || !aiConfirmed}
+              onClick={() => void handleActivateAiAndLaunch(true)}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-soc-cyan/50 bg-soc-cyan/15 px-4 py-2 font-mono text-xs font-semibold text-soc-cyan hover:bg-soc-cyan/25 disabled:opacity-40"
+            >
+              <Terminal className="h-3.5 w-3.5" />
+              Activate AI + Open Terminal
+            </button>
+            <button
+              type="button"
+              disabled={aiActivating || !aiConfirmed || !aiTargetIp.trim()}
+              onClick={() => void handleActivateAiAndLaunch(false)}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-soc-green/60 bg-soc-green/20 px-4 py-2 font-mono text-xs font-semibold text-soc-green hover:bg-soc-green/30 disabled:opacity-40"
+            >
+              <Bot className="h-3.5 w-3.5" />
+              {aiActivating ? "Running AI Unit..." : "Activate Full AI & Scan Kali"}
+            </button>
+          </div>
         </div>
       </section>
 

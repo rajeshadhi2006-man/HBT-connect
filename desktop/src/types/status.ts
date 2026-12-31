@@ -463,6 +463,56 @@ export interface AutoEnumerateResponse {
   nmap_output: string | null;
 }
 
+export interface AiUnitCommandItem {
+  label: string;
+  command: string;
+  category: string;
+}
+
+export interface AiUnitRunReport {
+  status: string;
+  executed_at_utc: string;
+  engine_used: string;
+  authorized_link: string;
+  target_id: number;
+  target_name: string;
+  target_ip: string;
+  open_ports: Array<{ port: number; proto: string; service: string; banner: string }>;
+  discovered_services: string;
+  steps: Array<{ step: string; status: string; detail: string }>;
+  summary: string;
+  recommended_commands: AiUnitCommandItem[];
+  nmap_output: string | null;
+}
+
+export interface AiUnitState {
+  activated: boolean;
+  execution_mode: "full_authorized" | "guided";
+  provider: "built_in" | "gemini" | "openai" | "anthropic" | "ollama";
+  model: string;
+  endpoint_url: string;
+  api_key_configured: boolean;
+  authorized_link: string;
+  target_ip: string;
+  target_name: string;
+  authorization_confirmed: boolean;
+  last_run: AiUnitRunReport | null;
+}
+
+export interface AiUnitAnalyzeResponse {
+  engine_used: string;
+  answer: string;
+  recommended_commands: AiUnitCommandItem[];
+}
+
+export interface ExternalTerminalLaunchResponse {
+  launched: boolean;
+  launcher: string;
+  host: string;
+  port: number;
+  username: string;
+}
+
 declare global {
   interface Window {
     htbDesktop?: {

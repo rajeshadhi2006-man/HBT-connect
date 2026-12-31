@@ -32,7 +32,7 @@ export const NAV_ITEMS: NavItem[] = [
   { id: "vm-manager", label: "VirtualBox VMs", essential: true, icon: MonitorCog },
   { id: "vpn-manager", label: "VPN Manager", essential: true, icon: Shield },
   { id: "network-monitor", label: "Network Monitor", essential: true, icon: Network },
-  { id: "remote-terminal", label: "Remote Terminal", essential: false, icon: Terminal },
+  { id: "remote-terminal", label: "Kali Terminal + AI", essential: true, icon: Terminal },
   { id: "target-manager", label: "HTB Targets", essential: false, icon: Crosshair },
   { id: "reconnaissance", label: "Reconnaissance", essential: false, icon: Radar },
   { id: "ctf-workspace", label: "CTF Notes", essential: false, icon: BookOpen },
