@@ -14,6 +14,7 @@ for p in (BACKEND_DIR, KALI_AGENT_DIR):
         sys.path.insert(0, str(p))
 
 from agent.network.interfaces import traceroute_host
+from agent.vpn import manager as vpn_mgr
 from agent.vpn.manager import _detect_log_errors, redact_vpn_log, validate_profile_filename
 from app.main import app
 from conftest import authenticated_client
@@ -103,3 +104,58 @@ def test_profile_filename_and_ip_validation():
         validate_ip("10.129.1.15; id")
     with pytest.raises(ValueError):
         traceroute_host("10.129.1.15 && id")
+
+
+def test_connect_vpn_recreates_user_owned_log_and_pid(tmp_path, monkeypatch):
+    ovpn_dir = tmp_path / "ovpn"
+    run_dir = tmp_path / "run"
+    ovpn_dir.mkdir()
+    run_dir.mkdir()
+    (ovpn_dir / "lab.ovpn").write_text("client\ndev tun\nremote 1.2.3.4 1194\n", encoding="utf-8")
+
+    log_file = run_dir / "openvpn.log"
+    pid_file = run_dir / "openvpn.pid"
+    log_file.write_text("stale root log", encoding="utf-8")
+
+    monkeypatch.setattr(vpn_mgr, "OVPN_DIR", ovpn_dir)
+    monkeypatch.setattr(vpn_mgr, "RUN_DIR", run_dir)
+    monkeypatch.setattr(vpn_mgr, "LOG_FILE", log_file)
+    monkeypatch.setattr(vpn_mgr, "PID_FILE", pid_file)
+    monkeypatch.setattr(
+        vpn_mgr,
+        "get_vpn_status",
+        lambda: {"status": "connected", "openvpn_running": False, "tun0_present": True, "vpn_ip": "10.10.15.45"},
+    )
+
+    class _FakeProc:
+        returncode = 0
+        stdout = ""
+        stderr = ""
+
+    monkeypatch.setattr(vpn_mgr, "_run_privileged", lambda args, timeout=15: _FakeProc())
+    res = vpn_mgr.connect_vpn("lab.ovpn", wait_seconds=2)
+    assert res["status"] == "connected"
+    assert log_file.is_file() and log_file.read_text(encoding="utf-8") == ""
+    assert pid_file.is_file()
+
+
+def test_agent_cli_vpn_status_dispatches(monkeypatch, capsys):
+    from agent import cli as agent_cli
+
+    monkeypatch.setattr(
+        agent_cli,
+        "get_vpn_status",
+        lambda: {"status": "connected", "tun0_present": True, "vpn_ip": "10.10.15.45"},
+    )
+    rc = agent_cli.main(["vpn-status"])
+    assert rc == 0
+    out = capsys.readouterr().out
+    assert "10.10.15.45" in out
+
+
+def test_is_pid_running_handles_root_owned_process(monkeypatch):
+    def _raise_perm(pid, sig):
+        raise PermissionError(1, "Operation not permitted")
+
+    monkeypatch.setattr(vpn_mgr.os, "kill", _raise_perm)
+    assert vpn_mgr._is_pid_running(9187) is True

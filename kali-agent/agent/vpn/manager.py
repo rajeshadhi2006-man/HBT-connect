@@ -55,6 +55,10 @@ def _is_pid_running(pid: int | None) -> bool:
     try:
         os.kill(pid, 0)
         return True
+    except PermissionError:
+        # OpenVPN runs as root via sudo, so signal 0 from the unprivileged kali user
+        # raises PermissionError while the daemon process is still alive.
+        return True
     except OSError:
         return False
 
@@ -82,7 +86,7 @@ def get_vpn_logs(tail_lines: int = 80) -> dict:
     try:
         all_lines = LOG_FILE.read_text(encoding="utf-8", errors="replace").splitlines()
     except OSError:
-        return {"lines": [], "detected_error": None}
+        return {"lines": ["[OpenVPN log exists but is not readable by current user; reconnect VPN to recreate log.]"], "detected_error": None}
 
     tail = all_lines[-max(1, min(tail_lines, 300)) :]
     redacted_lines = [redact_vpn_log(line) for line in tail]
@@ -185,8 +189,16 @@ def connect_vpn(profile_filename: str, wait_seconds: int = 8) -> dict:
     if current["openvpn_running"]:
         disconnect_vpn()
 
-    if LOG_FILE.is_file():
-        LOG_FILE.write_text("", encoding="utf-8")
+    # Unlink any previously root-owned log/pid files (parent RUN_DIR is owned by current user)
+    # and pre-create them owned by current user so OpenVPN keeps user-readable/writable ownership.
+    for managed_file in (LOG_FILE, PID_FILE):
+        try:
+            if managed_file.exists() or managed_file.is_symlink():
+                managed_file.unlink()
+        except OSError:
+            pass
+        managed_file.write_text("", encoding="utf-8")
+        os.chmod(managed_file, 0o600)
 
     proc = _run_privileged(
         [

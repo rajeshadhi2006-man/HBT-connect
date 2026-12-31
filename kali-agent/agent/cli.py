@@ -98,6 +98,8 @@ def main(argv: list[str] | None = None) -> int:
         result = connect_vpn(args.profile, wait_seconds=args.wait)
     elif args.command == "vpn-disconnect":
         result = disconnect_vpn()
+    elif args.command == "vpn-status":
+        result = get_vpn_status()
     elif args.command == "vpn-logs":
         result = get_vpn_logs(tail_lines=args.lines)
     elif args.command == "recon":
