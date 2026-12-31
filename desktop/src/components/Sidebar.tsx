@@ -29,14 +29,14 @@ export interface NavItem {
 export const NAV_ITEMS: NavItem[] = [
   { id: "quick-connect", label: "Quick Connect", essential: true, icon: Zap },
   { id: "dashboard", label: "Dashboard", essential: true, icon: LayoutDashboard },
-  { id: "remote-terminal", label: "Remote Terminal", essential: true, icon: Terminal },
-  { id: "target-manager", label: "HTB Targets", essential: true, icon: Crosshair },
-  { id: "reconnaissance", label: "Reconnaissance", essential: true, icon: Radar },
-  { id: "ctf-workspace", label: "CTF Notes", essential: true, icon: BookOpen },
+  { id: "vm-manager", label: "VirtualBox VMs", essential: true, icon: MonitorCog },
+  { id: "vpn-manager", label: "VPN Manager", essential: true, icon: Shield },
+  { id: "network-monitor", label: "Network Monitor", essential: true, icon: Network },
+  { id: "remote-terminal", label: "Remote Terminal", essential: false, icon: Terminal },
+  { id: "target-manager", label: "HTB Targets", essential: false, icon: Crosshair },
+  { id: "reconnaissance", label: "Reconnaissance", essential: false, icon: Radar },
+  { id: "ctf-workspace", label: "CTF Notes", essential: false, icon: BookOpen },
   { id: "flags-writeups", label: "Flags & Write-ups", essential: false, icon: Flag },
-  { id: "vm-manager", label: "VirtualBox VMs", essential: false, icon: MonitorCog },
-  { id: "vpn-manager", label: "VPN Manager", essential: false, icon: Shield },
-  { id: "network-monitor", label: "Network Monitor", essential: false, icon: Network },
   { id: "daily-progress", label: "Daily Progress", essential: false, icon: CalendarCheck },
   { id: "activity-logs", label: "Activity Logs", essential: false, icon: ScrollText },
   { id: "settings", label: "Settings", essential: true, icon: Settings },
@@ -96,7 +96,7 @@ export function Sidebar({ activeSection, onSelect }: SidebarProps) {
           onClick={() => setShowAllTools((v) => !v)}
           className="flex w-full items-center justify-between rounded border border-soc-border bg-soc-card px-3 py-2 font-mono text-xs text-soc-cyan hover:border-soc-cyan"
         >
-          <span>{showAllTools ? "Simple Mode" : "All 13 Lab Tools"}</span>
+          <span>{showAllTools ? "Connection Mode" : "All 13 Lab Tools"}</span>
           {showAllTools ? (
             <ChevronUp className="h-3.5 w-3.5" />
           ) : (

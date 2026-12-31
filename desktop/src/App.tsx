@@ -64,7 +64,7 @@ export function App() {
 
     switch (activeSection) {
       case "quick-connect":
-        return <QuickConnectPage onNavigate={setActiveSection} onRefreshDashboard={refresh} />;
+        return <QuickConnectPage onRefreshDashboard={refresh} />;
       case "dashboard":
         return <DashboardPage status={status} vms={vms} error={error} />;
       case "vm-manager":

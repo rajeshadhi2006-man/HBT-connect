@@ -3,26 +3,22 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronUp,
-  Crosshair,
   FileUp,
   Monitor,
   Plug,
   PowerOff,
-  Radar,
   RefreshCw,
   Shield,
-  Terminal,
   Zap,
 } from "lucide-react";
 import { apiClient } from "../services/api";
-import type { NavSectionId, QuickConnectResponse, QuickstartState } from "../types/status";
+import type { AutonomousConfigState, QuickConnectResponse, QuickstartState } from "../types/status";
 
 interface QuickConnectPageProps {
-  onNavigate: (section: NavSectionId) => void;
   onRefreshDashboard: () => Promise<void>;
 }
 
-export function QuickConnectPage({ onNavigate, onRefreshDashboard }: QuickConnectPageProps) {
+export function QuickConnectPage({ onRefreshDashboard }: QuickConnectPageProps) {
   const [state, setState] = useState<QuickstartState | null>(null);
   const [selectedVmUuid, setSelectedVmUuid] = useState("");
   const [sshHost, setSshHost] = useState("");
@@ -36,21 +32,22 @@ export function QuickConnectPage({ onNavigate, onRefreshDashboard }: QuickConnec
   const [showOptions, setShowOptions] = useState(false);
   const [needsPasswordPrompt, setNeedsPasswordPrompt] = useState(false);
 
-  const [quickTargetName, setQuickTargetName] = useState("");
-  const [quickTargetIp, setQuickTargetIp] = useState("");
-
   const [probing, setProbing] = useState(false);
   const [connecting, setConnecting] = useState(false);
+  const [autonomous, setAutonomous] = useState<AutonomousConfigState | null>(null);
   const [result, setResult] = useState<QuickConnectResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [targetFeedback, setTargetFeedback] = useState<string | null>(null);
 
   const loadState = useCallback(
     async (probe = false) => {
       if (probe) setProbing(true);
       try {
-        const data = await apiClient.getQuickstartState(probe);
+        const [data, autoCfg] = await Promise.all([
+          apiClient.getQuickstartState(probe),
+          apiClient.getAutonomousStatus(),
+        ]);
         setState(data);
+        setAutonomous(autoCfg);
         if (!selectedVmUuid && data.suggested_vm_uuid) {
           setSelectedVmUuid(data.suggested_vm_uuid);
         }
@@ -67,12 +64,8 @@ export function QuickConnectPage({ onNavigate, onRefreshDashboard }: QuickConnec
             setSelectedOvpnChoice(`win:${data.windows_ovpn_files[0].path}`);
           }
         }
-        if (data.active_target) {
-          setQuickTargetName(data.active_target.name);
-          setQuickTargetIp(data.active_target.target_ip ?? "");
-        }
       } catch (err) {
-        setError(err instanceof Error ? err.message : "Failed to load lab status");
+        setError(err instanceof Error ? err.message : "Failed to load connection status");
       } finally {
         if (probe) setProbing(false);
       }
@@ -144,34 +137,12 @@ export function QuickConnectPage({ onNavigate, onRefreshDashboard }: QuickConnec
     }
   };
 
-  const handleSaveTargetAndScan = async () => {
-    if (!quickTargetName.trim() || !quickTargetIp.trim()) return;
-    setTargetFeedback("Running nmap -sC -sV inside Kali...");
-    try {
-      const existingTargets = await apiClient.getTargets();
-      const match = existingTargets.find(
-        (t) => t.name.toLowerCase() === quickTargetName.trim().toLowerCase()
-      );
-      const target = match
-        ? await apiClient.updateTarget(match.id, { target_ip: quickTargetIp.trim() })
-        : await apiClient.createTarget({
-            name: quickTargetName.trim(),
-            category: "Machines",
-            difficulty: "Easy",
-            target_ip: quickTargetIp.trim(),
-          });
-      await apiClient.startTargetSession(target.id);
-      const scan = await apiClient.executeRecon({
-        target_id: target.id,
-        profile: "nmap_service",
-        timeout_seconds: 120,
-        confirm: true,
-      });
-      setTargetFeedback(`Scan ${scan.status}:\n${scan.output_text ?? ""}`);
-      await onRefreshDashboard();
-    } catch (err) {
-      setTargetFeedback(err instanceof Error ? err.message : "Target scan failed");
-    }
+  const handleToggleAutonomous = async (
+    field: "auto_keepalive" | "auto_start_vm" | "auto_reconnect_vpn",
+    value: boolean
+  ) => {
+    const updated = await apiClient.updateAutonomousConfig({ [field]: value });
+    setAutonomous(updated);
   };
 
   const activeVm = state?.vms.find((v) => v.vbox_uuid === selectedVmUuid) ?? state?.vms[0];
@@ -191,15 +162,15 @@ export function QuickConnectPage({ onNavigate, onRefreshDashboard }: QuickConnec
 
   return (
     <div className="mx-auto max-w-4xl space-y-6">
-      {/* Main One-Button Hero */}
+      {/* Main Connection Controller Card */}
       <section className="rounded-xl border border-soc-green/40 bg-soc-card p-6 shadow-lg">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
             <h3 className="font-heading text-xl font-bold text-soc-text">
-              One-Click HTB + Kali Lab Connect
+              HTB + Kali Connection Controller
             </h3>
             <p className="mt-1 text-xs text-soc-muted">
-              Auto-detects your Kali VM, Kali IP, and Windows HTB `.ovpn` file — click once to connect everything.
+              Connects your VirtualBox Kali VM to Hack The Box VPN (`tun0`) so you can work directly inside your Kali terminal.
             </p>
           </div>
           <button
@@ -209,22 +180,22 @@ export function QuickConnectPage({ onNavigate, onRefreshDashboard }: QuickConnec
             className="inline-flex items-center gap-1.5 rounded border border-soc-border bg-soc-secondary px-3 py-1.5 font-mono text-xs text-soc-muted hover:text-soc-cyan disabled:opacity-50"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${probing ? "animate-spin" : ""}`} />
-            {probing ? "Detecting..." : "Auto-Detect"}
+            {probing ? "Detecting..." : "Refresh Status"}
           </button>
         </div>
 
-        {/* Auto-Detected Summary Row */}
+        {/* 3 Live Status Cards */}
         <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <div className="rounded-lg border border-soc-border bg-soc-secondary p-3.5">
+          <div className="rounded-lg border border-soc-border bg-soc-secondary p-4">
             <div className="flex items-center justify-between font-mono text-[11px] text-soc-muted">
-              <span>KALI VM</span>
+              <span>1. KALI VM</span>
               <Monitor className="h-4 w-4 text-soc-cyan" />
             </div>
-            <div className="mt-1 truncate text-sm font-semibold text-soc-text">
+            <div className="mt-1.5 truncate text-sm font-semibold text-soc-text">
               {activeVm?.name ?? "Searching..."}
             </div>
             <div
-              className={`mt-0.5 font-mono text-[11px] uppercase ${
+              className={`mt-1 font-mono text-[11px] uppercase ${
                 activeVm?.state === "running" ? "text-soc-green" : "text-soc-warning"
               }`}
             >
@@ -232,38 +203,42 @@ export function QuickConnectPage({ onNavigate, onRefreshDashboard }: QuickConnec
             </div>
           </div>
 
-          <div className="rounded-lg border border-soc-border bg-soc-secondary p-3.5">
+          <div className="rounded-lg border border-soc-border bg-soc-secondary p-4">
             <div className="flex items-center justify-between font-mono text-[11px] text-soc-muted">
-              <span>KALI SSH IP</span>
+              <span>2. KALI BRIDGE (SSH)</span>
               <Plug className="h-4 w-4 text-soc-cyan" />
             </div>
-            <div className="mt-1 font-mono text-sm font-semibold text-soc-text">
+            <div className="mt-1.5 font-mono text-sm font-semibold text-soc-text">
               {sshHost || state?.ssh.host || "Auto-detect on connect"}
             </div>
             <div
-              className={`mt-0.5 font-mono text-[11px] uppercase ${
+              className={`mt-1 font-mono text-[11px] uppercase ${
                 agentConnected ? "text-soc-green" : "text-soc-muted"
               }`}
             >
-              {agentConnected ? "agent connected" : `user: ${sshUsername}`}
+              {agentConnected ? "connected" : `user: ${sshUsername}`}
             </div>
           </div>
 
-          <div className="rounded-lg border border-soc-border bg-soc-secondary p-3.5">
+          <div className="rounded-lg border border-soc-border bg-soc-secondary p-4">
             <div className="flex items-center justify-between font-mono text-[11px] text-soc-muted">
-              <span>HTB VPN (tun0)</span>
+              <span>3. HTB VPN (tun0)</span>
               <Shield className="h-4 w-4 text-soc-green" />
             </div>
-            <div className="mt-1 truncate font-mono text-sm font-semibold text-soc-green">
+            <div className="mt-1.5 truncate font-mono text-sm font-semibold text-soc-green">
               {state?.vpn_status?.vpn_ip ?? detectedOvpnLabel}
             </div>
-            <div className="mt-0.5 font-mono text-[11px] uppercase text-soc-muted">
+            <div
+              className={`mt-1 font-mono text-[11px] uppercase ${
+                vpnConnected ? "text-soc-green" : "text-soc-muted"
+              }`}
+            >
               {vpnConnected ? "connected" : "ready to connect"}
             </div>
           </div>
         </div>
 
-        {/* First-time password box shown until SSH + OpenVPN sudoers are paired */}
+        {/* First-time password box shown only until paired */}
         {showFirstTimePassword && (
           <div className="mt-5 flex flex-wrap items-center gap-3 rounded-lg border border-soc-cyan/30 bg-soc-secondary p-3.5">
             <div className="min-w-0 flex-1">
@@ -291,25 +266,16 @@ export function QuickConnectPage({ onNavigate, onRefreshDashboard }: QuickConnec
           </div>
         )}
 
-        {/* Single Big Action Button */}
-        <div className="mt-5 flex flex-wrap items-center gap-3">
+        {/* Primary Connect / Disconnect Buttons */}
+        <div className="mt-6 flex flex-wrap items-center gap-3">
           <button
             type="button"
             disabled={connecting}
             onClick={() => void handleOneClickConnect()}
-            className="inline-flex flex-1 items-center justify-center gap-2.5 rounded-lg border border-soc-green/70 bg-soc-green/20 px-6 py-3.5 font-heading text-base font-bold tracking-wide text-soc-green transition hover:bg-soc-green/30 disabled:opacity-50"
+            className="inline-flex flex-1 items-center justify-center gap-2.5 rounded-lg border border-soc-green/70 bg-soc-green/20 px-6 py-4 font-heading text-base font-bold tracking-wide text-soc-green transition hover:bg-soc-green/30 disabled:opacity-50"
           >
             <Zap className="h-5 w-5" />
             {connecting ? "Connecting Kali VM + HTB VPN..." : "CONNECT ALL (VM + KALI + HTB)"}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onNavigate("remote-terminal")}
-            className="inline-flex items-center gap-2 rounded-lg border border-soc-cyan/40 bg-soc-cyan/10 px-4 py-3.5 font-mono text-xs font-semibold text-soc-cyan hover:bg-soc-cyan/20"
-          >
-            <Terminal className="h-4 w-4" />
-            Open Kali Terminal
           </button>
 
           {vpnConnected && (
@@ -320,13 +286,17 @@ export function QuickConnectPage({ onNavigate, onRefreshDashboard }: QuickConnec
                 await loadState(false);
                 await onRefreshDashboard();
               }}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-soc-danger/40 bg-soc-danger/10 px-4 py-3.5 font-mono text-xs text-soc-danger hover:bg-soc-danger/20"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-soc-danger/40 bg-soc-danger/10 px-5 py-4 font-mono text-xs font-semibold text-soc-danger hover:bg-soc-danger/20"
             >
               <PowerOff className="h-4 w-4" />
-              Disconnect
+              DISCONNECT HTB VPN
             </button>
           )}
         </div>
+
+        <p className="mt-3 font-mono text-[11px] text-soc-muted">
+          Once connected, you can minimize or close this window and work directly inside your Kali Linux VM terminal—the 24/7 Windows service keeps your connection active.
+        </p>
 
         {error && (
           <div className="mt-4 rounded border border-soc-danger/40 bg-soc-danger/10 px-4 py-2.5 font-mono text-xs text-soc-danger">
@@ -347,7 +317,7 @@ export function QuickConnectPage({ onNavigate, onRefreshDashboard }: QuickConnec
           </div>
         )}
 
-        {/* Collapsible First-Time / Custom Options */}
+        {/* Collapsible Connection Options */}
         <div className="mt-4 border-t border-soc-border pt-3">
           <button
             type="button"
@@ -355,7 +325,7 @@ export function QuickConnectPage({ onNavigate, onRefreshDashboard }: QuickConnec
             className="inline-flex items-center gap-1.5 font-mono text-xs text-soc-muted hover:text-soc-cyan"
           >
             {showOptions ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
-            {showOptions ? "Hide Connection Settings" : "First-Time Setup / Change VM, IP or .ovpn"}
+            {showOptions ? "Hide Connection Settings" : "Change VM, Kali IP, or .ovpn Profile"}
           </button>
 
           {showOptions && (
@@ -472,45 +442,51 @@ export function QuickConnectPage({ onNavigate, onRefreshDashboard }: QuickConnec
         </div>
       </section>
 
-      {/* Quick Target + Scan */}
-      <section className="rounded-xl border border-soc-border bg-soc-card p-5">
-        <div className="flex items-center gap-2 border-b border-soc-border pb-3">
-          <Crosshair className="h-4 w-4 text-soc-cyan" />
-          <h3 className="font-heading text-sm font-semibold text-soc-text">
-            Quick HTB Target & Scan
-          </h3>
-        </div>
-        <div className="mt-3 flex flex-wrap gap-2.5">
-          <input
-            type="text"
-            value={quickTargetName}
-            onChange={(e) => setQuickTargetName(e.target.value)}
-            placeholder="Box Name (e.g. Dancing)"
-            className="w-52 rounded border border-soc-border bg-soc-bg px-3 py-1.5 text-xs text-soc-text"
-          />
-          <input
-            type="text"
-            value={quickTargetIp}
-            onChange={(e) => setQuickTargetIp(e.target.value)}
-            placeholder="HTB Target IP (e.g. 10.129.x.x)"
-            className="w-52 rounded border border-soc-border bg-soc-bg px-3 py-1.5 font-mono text-xs text-soc-text"
-          />
-          <button
-            type="button"
-            disabled={!quickTargetName.trim() || !quickTargetIp.trim()}
-            onClick={() => void handleSaveTargetAndScan()}
-            className="inline-flex items-center gap-1.5 rounded border border-soc-cyan/40 bg-soc-cyan/10 px-4 py-1.5 font-mono text-xs text-soc-cyan hover:bg-soc-cyan/20 disabled:opacity-50"
-          >
-            <Radar className="h-4 w-4" />
-            Save & Scan (`nmap -sC -sV`)
-          </button>
-        </div>
-        {targetFeedback && (
-          <pre className="mt-3 max-h-56 overflow-auto rounded border border-soc-border bg-soc-bg p-3 font-mono text-xs text-soc-text">
-            {targetFeedback}
-          </pre>
-        )}
-      </section>
+      {/* 24/7 Autonomous Watchdog Controls */}
+      {autonomous && (
+        <section className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-soc-cyan/30 bg-soc-card px-5 py-4">
+          <div>
+            <div className="font-heading text-sm font-semibold text-soc-cyan">
+              24/7 Autonomous Connection Watchdog ({autonomous.runtime.running ? "ACTIVE" : "IDLE"})
+            </div>
+            <div className="font-mono text-[11px] text-soc-muted">
+              Status: {autonomous.runtime.last_action}
+              {autonomous.runtime.last_error ? ` • ${autonomous.runtime.last_error}` : ""}
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-4 font-mono text-xs">
+            <label className="flex cursor-pointer items-center gap-1.5 text-soc-text">
+              <input
+                type="checkbox"
+                checked={autonomous.auto_keepalive}
+                onChange={(e) => void handleToggleAutonomous("auto_keepalive", e.target.checked)}
+                className="accent-soc-green"
+              />
+              24/7 Keep-Alive
+            </label>
+            <label className="flex cursor-pointer items-center gap-1.5 text-soc-text">
+              <input
+                type="checkbox"
+                checked={autonomous.auto_start_vm}
+                onChange={(e) => void handleToggleAutonomous("auto_start_vm", e.target.checked)}
+                className="accent-soc-green"
+              />
+              Auto-Start VM
+            </label>
+            <label className="flex cursor-pointer items-center gap-1.5 text-soc-text">
+              <input
+                type="checkbox"
+                checked={autonomous.auto_reconnect_vpn}
+                onChange={(e) =>
+                  void handleToggleAutonomous("auto_reconnect_vpn", e.target.checked)
+                }
+                className="accent-soc-green"
+              />
+              Auto-Heal HTB VPN
+            </label>
+          </div>
+        </section>
+      )}
     </div>
   );
 }

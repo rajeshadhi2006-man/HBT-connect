@@ -441,6 +441,28 @@ export interface HealthResponse {
   timestamp_utc: string;
 }
 
+export interface AutonomousConfigState {
+  auto_keepalive: boolean;
+  auto_start_vm: boolean;
+  auto_reconnect_vpn: boolean;
+  runtime: {
+    running: boolean;
+    last_tick_utc: string | null;
+    last_action: string;
+    last_error: string | null;
+  };
+}
+
+export interface AutoEnumerateResponse {
+  target_id: number;
+  target_name: string;
+  target_ip: string;
+  open_ports: Array<{ port: number; proto: string; service: string; banner: string }>;
+  discovered_services: string;
+  steps: Array<{ step: string; status: string; detail: string }>;
+  nmap_output: string | null;
+}
+
 declare global {
   interface Window {
     htbDesktop?: {

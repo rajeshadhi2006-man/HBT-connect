@@ -24,6 +24,11 @@ RECON_PROFILES = {
         "label": "Service & Default NSE Scan (nmap -sC -sV)",
         "build": lambda ip, _ports: ["nmap", "-sC", "-sV", ip],
     },
+    "nmap_service_pn": {
+        "tool": "nmap",
+        "label": "Ping-Safe Service Scan (nmap -Pn -sC -sV)",
+        "build": lambda ip, _ports: ["nmap", "-Pn", "-sC", "-sV", "--top-ports", "1000", ip],
+    },
     "nmap_full_ports": {
         "tool": "nmap",
         "label": "Full TCP Port Scan (nmap -p-)",

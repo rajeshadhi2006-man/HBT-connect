@@ -1,5 +1,7 @@
 import type {
   AuditLogEntry,
+  AutoEnumerateResponse,
+  AutonomousConfigState,
   ChallengeSessionItem,
   CommandHistoryItem,
   CtfNoteItem,
@@ -109,6 +111,17 @@ export const apiClient = {
   }) =>
     requestJson<QuickConnectResponse>("/api/v1/quickstart/connect", {
       method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  getAutonomousStatus: () =>
+    requestJson<AutonomousConfigState>("/api/v1/quickstart/autonomous"),
+  updateAutonomousConfig: (payload: {
+    auto_keepalive?: boolean;
+    auto_start_vm?: boolean;
+    auto_reconnect_vpn?: boolean;
+  }) =>
+    requestJson<AutonomousConfigState>("/api/v1/quickstart/autonomous", {
+      method: "PUT",
       body: JSON.stringify(payload),
     }),
   getHealth: () => requestJson<HealthResponse>("/api/v1/health"),
@@ -254,6 +267,11 @@ export const apiClient = {
   startTargetSession: (targetId: number) =>
     requestJson<ChallengeSessionItem>(`/api/v1/targets/${targetId}/sessions/start`, {
       method: "POST",
+    }),
+  autoEnumerateTarget: (targetId: number) =>
+    requestJson<AutoEnumerateResponse>(`/api/v1/targets/${targetId}/auto-enumerate`, {
+      method: "POST",
+      body: JSON.stringify({ confirm: true }),
     }),
   stopTargetSession: (sessionId: number, summary?: string) =>
     requestJson<ChallengeSessionItem>(`/api/v1/targets/sessions/${sessionId}/stop`, {

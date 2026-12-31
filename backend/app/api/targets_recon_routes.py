@@ -20,6 +20,7 @@ from app.schemas.targets_recon import (
     ScanHistoryOut,
     StopSessionRequest,
 )
+from app.services.auto_enum_service import auto_enumerate_htb_target
 from app.services.recon_service import (
     execute_recon_scan,
     list_recon_profiles,
@@ -105,6 +106,23 @@ def start_session_endpoint(target_id: int, db: Session = Depends(get_db)) -> Cha
         return ChallengeSessionOut.model_validate(start_challenge_session(db, target_id))
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@router.post("/targets/{target_id}/auto-enumerate")
+def auto_enumerate_endpoint(
+    target_id: int,
+    payload: dict,
+    db: Session = Depends(get_db),
+) -> dict:
+    """Run automated ping-safe Nmap + service follow-up enumeration + CTF notes setup on a registered HTB target."""
+    if not payload.get("confirm", False):
+        raise HTTPException(status_code=400, detail="Confirmation required to run auto-enumeration.")
+    try:
+        return auto_enumerate_htb_target(db, target_id=target_id, confirm=True)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Auto-enumeration failed: {exc}") from exc
 
 
 @router.post("/targets/sessions/{session_id}/stop", response_model=ChallengeSessionOut)

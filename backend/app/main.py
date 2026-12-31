@@ -1,6 +1,7 @@
 """FastAPI application entrypoint and database bootstrap."""
 
-from contextlib import asynccontextmanager
+import asyncio
+from contextlib import asynccontextmanager, suppress
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
@@ -20,6 +21,7 @@ from app.core.security import get_or_create_api_token, verify_api_token
 from app.database.session import SessionLocal, engine
 from app.models import ApplicationSetting, AuditLog, Base, User
 from app.services.audit_service import record_audit_log
+from app.services.watchdog_service import watchdog_loop
 
 
 def initialize_database() -> None:
@@ -74,10 +76,16 @@ def initialize_database() -> None:
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    """Initialize SQLite schema, local API token, and defaults on startup."""
+    """Initialize SQLite schema, local API token, defaults, and 24/7 watchdog."""
     get_or_create_api_token()
     initialize_database()
-    yield
+    watchdog_task = asyncio.create_task(watchdog_loop())
+    try:
+        yield
+    finally:
+        watchdog_task.cancel()
+        with suppress(asyncio.CancelledError):
+            await watchdog_task
 
 
 def create_app() -> FastAPI:
