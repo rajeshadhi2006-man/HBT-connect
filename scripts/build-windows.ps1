@@ -5,6 +5,7 @@ $ErrorActionPreference = "Stop"
 $ProjectRoot = Split-Path -Parent $PSScriptRoot
 $BackendDir = Join-Path $ProjectRoot "backend"
 $DesktopDir = Join-Path $ProjectRoot "desktop"
+$DesktopDistDir = Join-Path $DesktopDir "dist"
 $KaliAgentDir = Join-Path $ProjectRoot "kali-agent\agent"
 $VenvPython = Join-Path $BackendDir ".venv\Scripts\python.exe"
 
@@ -12,10 +13,18 @@ if (-not (Test-Path $VenvPython)) {
     throw "Backend virtualenv missing. Run .\scripts\setup-windows.ps1 first."
 }
 
-Write-Host "=== 1. Ensuring PyInstaller is installed ===" -ForegroundColor Cyan
+Write-Host "=== 1. Building React + Electron frontend assets ===" -ForegroundColor Cyan
+Push-Location $DesktopDir
+try {
+    npm run build
+} finally {
+    Pop-Location
+}
+
+Write-Host "=== 2. Ensuring PyInstaller is installed ===" -ForegroundColor Cyan
 & $VenvPython -m pip install "pyinstaller>=6.11.0"
 
-Write-Host "=== 2. Building standalone FastAPI backend executable ===" -ForegroundColor Cyan
+Write-Host "=== 3. Building standalone FastAPI backend executable ===" -ForegroundColor Cyan
 Push-Location $BackendDir
 try {
     & $VenvPython -m PyInstaller `
@@ -23,6 +32,7 @@ try {
         --onefile `
         --name "htb-connect-backend" `
         --add-data "$KaliAgentDir;kali_agent/agent" `
+        --add-data "$DesktopDistDir;desktop_dist" `
         --hidden-import "uvicorn.logging" `
         --hidden-import "uvicorn.loops.auto" `
         --hidden-import "uvicorn.protocols.http.auto" `
@@ -33,7 +43,7 @@ try {
     Pop-Location
 }
 
-Write-Host "=== 3. Building Electron + React desktop installer ===" -ForegroundColor Cyan
+Write-Host "=== 4. Packaging Electron Windows installer & portable exe ===" -ForegroundColor Cyan
 Push-Location $DesktopDir
 try {
     npm install --save-dev electron-builder

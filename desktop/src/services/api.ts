@@ -43,6 +43,9 @@ export async function getBackendBaseUrl(): Promise<string> {
       return DEFAULT_BACKEND_URL;
     }
   }
+  if (typeof window !== "undefined" && window.location.port === "8765") {
+    return window.location.origin;
+  }
   return DEFAULT_BACKEND_URL;
 }
 

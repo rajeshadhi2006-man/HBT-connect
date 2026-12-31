@@ -3,7 +3,8 @@
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 from sqlalchemy import select
 
 from app.api.ctf_progress_routes import router as ctf_progress_router
@@ -14,7 +15,7 @@ from app.api.targets_recon_routes import router as targets_recon_router
 from app.api.targets_recon_routes import terminal_ws_router
 from app.api.vm_kali_routes import router as vm_kali_router
 from app.api.vpn_network_routes import router as vpn_network_router
-from app.core.config import get_settings
+from app.core.config import WEB_DIST_DIR, get_settings
 from app.core.security import get_or_create_api_token, verify_api_token
 from app.database.session import SessionLocal, engine
 from app.models import ApplicationSetting, AuditLog, Base, User
@@ -116,6 +117,16 @@ def create_app() -> FastAPI:
     app.include_router(quickstart_router)
     app.include_router(ws_router)
     app.include_router(terminal_ws_router)
+
+    if WEB_DIST_DIR.is_dir():
+        assets_dir = WEB_DIST_DIR / "assets"
+        if assets_dir.is_dir():
+            app.mount("/assets", StaticFiles(directory=str(assets_dir)), name="assets")
+
+        @app.get("/", include_in_schema=False)
+        async def serve_web_index():
+            return FileResponse(str(WEB_DIST_DIR / "index.html"))
+
     return app
 
 
