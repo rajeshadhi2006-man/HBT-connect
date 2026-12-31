@@ -12,7 +12,7 @@ from app.services.vbox_detector import _run_vboxmanage, find_vboxmanage, inspect
 
 _UUID_RE = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
 _GUEST_IP_PROP_RE = re.compile(
-    r"Name:\s*/VirtualBox/GuestInfo/Net/\d+/V4/IP,\s*value:\s*([0-9]+\.[0-9]+\.[0-9]+\.[0-9]+)"
+    r"/VirtualBox/GuestInfo/Net/\d+/V4/IP\s*(?:=|,\s*value:)\s*'?([0-9]+\.[0-9]+\.[0-9]+\.[0-9]+)'?"
 )
 
 

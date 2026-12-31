@@ -255,8 +255,36 @@ export function QuickConnectPage({ onNavigate, onRefreshDashboard }: QuickConnec
           </div>
         </div>
 
+        {/* First-time password box shown automatically until SSH key is paired */}
+        {!agentConnected && (
+          <div className="mt-5 flex flex-wrap items-center gap-3 rounded-lg border border-soc-cyan/30 bg-soc-secondary p-3.5">
+            <div className="min-w-0 flex-1">
+              <div className="font-mono text-xs font-semibold text-soc-cyan">
+                First-Time Pairing (1 step, never stored)
+              </div>
+              <div className="text-[11px] text-soc-muted">
+                Enter your Kali password once so HTB Connect can auto-start SSH, pair your key, and enable OpenVPN.
+              </div>
+            </div>
+            <input
+              type="text"
+              value={sshUsername}
+              onChange={(e) => setSshUsername(e.target.value)}
+              placeholder="kali"
+              className="w-28 rounded border border-soc-border bg-soc-bg px-3 py-2 font-mono text-xs text-soc-text focus:border-soc-cyan focus:outline-none"
+            />
+            <input
+              type="password"
+              value={sshPassword}
+              onChange={(e) => setSshPassword(e.target.value)}
+              placeholder="Kali password"
+              className="w-44 rounded border border-soc-border bg-soc-bg px-3 py-2 font-mono text-xs text-soc-text focus:border-soc-cyan focus:outline-none"
+            />
+          </div>
+        )}
+
         {/* Single Big Action Button */}
-        <div className="mt-6 flex flex-wrap items-center gap-3">
+        <div className="mt-5 flex flex-wrap items-center gap-3">
           <button
             type="button"
             disabled={connecting}

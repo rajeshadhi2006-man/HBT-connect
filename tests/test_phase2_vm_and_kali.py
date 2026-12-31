@@ -17,6 +17,7 @@ from agent.security.validator import validate_interface_name, validate_ip_addres
 from app.main import app
 from conftest import authenticated_client
 from app.services.vbox_manager import (
+    _GUEST_IP_PROP_RE,
     _extract_network_adapters,
     _parse_machine_readable,
     validate_vm_uuid,
@@ -57,6 +58,10 @@ hostonlyadapter2="VirtualBox Host-Only Ethernet Adapter"
     assert adapters[0]["nat_forwards"] == ["ssh,tcp,,2222,,22"]
     assert adapters[1]["mode"] == "hostonly"
     assert adapters[1]["attachment"] == "VirtualBox Host-Only Ethernet Adapter"
+
+    prop_out = "/VirtualBox/GuestInfo/Net/0/V4/IP = '10.181.107.99' @ 2026-12-30T15:38:55Z"
+    match = _GUEST_IP_PROP_RE.search(prop_out)
+    assert match is not None and match.group(1) == "10.181.107.99"
 
 
 def test_power_actions_require_confirmation():

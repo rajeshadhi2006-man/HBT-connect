@@ -4,6 +4,8 @@ import os
 import re
 import socket
 import subprocess
+import tempfile
+import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -22,6 +24,7 @@ from app.services.ssh_service import (
     test_ssh_connection,
 )
 from app.services.target_service import list_targets
+from app.services.vbox_detector import find_vboxmanage
 from app.services.vbox_manager import get_detailed_vms, select_kali_vm, start_vm
 from app.services.vpn_service import (
     connect_vpn,
@@ -135,6 +138,78 @@ def _infer_vm_ip_hint(vm: dict | None, active_probe: bool = False) -> str | None
     return None
 
 
+def _is_tcp_port_open(host: str, port: int, timeout: float = 1.5) -> bool:
+    try:
+        with socket.create_connection((host, port), timeout=timeout):
+            return True
+    except OSError:
+        return False
+
+
+def _enable_ssh_via_guestcontrol(
+    db: Session,
+    vbox_uuid: str,
+    username: str,
+    password: str,
+) -> bool:
+    """Use VirtualBox Guest Additions to enable & start OpenSSH inside Kali without manual terminal access."""
+    vboxmanage = find_vboxmanage()
+    if vboxmanage is None:
+        return False
+
+    tmp_pw_file: str | None = None
+    try:
+        fd, tmp_pw_file = tempfile.mkstemp(prefix="htb_gc_", suffix=".tmp")
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(password)
+
+        cmd = [
+            str(vboxmanage),
+            "guestcontrol",
+            vbox_uuid,
+            "run",
+            "--exe",
+            "/bin/sh",
+            "--username",
+            username,
+            "--passwordfile",
+            tmp_pw_file,
+            "--wait-stdout",
+            "--wait-stderr",
+            "--",
+            "sh",
+            "-c",
+            "sudo -S systemctl enable --now ssh",
+        ]
+        proc = subprocess.run(
+            cmd,
+            input=password + "\n",
+            capture_output=True,
+            text=True,
+            timeout=20,
+            shell=False,
+        )
+        if proc.returncode == 0:
+            record_audit_log(
+                db,
+                actor="operator",
+                action="kali_ssh_started_via_guestcontrol",
+                resource_type="virtual_machine",
+                resource_id=vbox_uuid,
+                details="Enabled and started SSH inside Kali via VirtualBox Guest Additions.",
+            )
+            return True
+        return False
+    except (subprocess.SubprocessError, OSError):
+        return False
+    finally:
+        if tmp_pw_file and os.path.exists(tmp_pw_file):
+            try:
+                os.remove(tmp_pw_file)
+            except OSError:
+                pass
+
+
 def _ensure_kali_openvpn_sudoers(db: Session, ssh_password: str | None) -> str | None:
     """Verify openvpn is available and passwordless sudo is configured on Kali (non-destructive)."""
     client, _ = open_ssh_client(db, timeout=8.0)
@@ -149,9 +224,10 @@ def _ensure_kali_openvpn_sudoers(db: Session, ssh_password: str | None) -> str |
         # Configure scoped sudoers for openvpn & kill without logging or storing password
         setup_cmd = (
             "sudo -S sh -c '"
+            "TARGET_USER=${SUDO_USER:-$USER}; "
             "OVPN=$(command -v openvpn || echo /usr/sbin/openvpn); "
             "KILLB=$(command -v kill || echo /usr/bin/kill); "
-            "echo \"'\"$USER\"' ALL=(root) NOPASSWD: $OVPN, $KILLB\" > /etc/sudoers.d/htb-connect-openvpn && "
+            "echo \"$TARGET_USER ALL=(root) NOPASSWD: $OVPN, $KILLB\" > /etc/sudoers.d/htb-connect-openvpn && "
             "chmod 440 /etc/sudoers.d/htb-connect-openvpn'"
         )
         sin, sout, serr = client.exec_command(setup_cmd, timeout=10)
@@ -277,33 +353,60 @@ def run_one_click_connect(
     steps.append({"step": "discover_ip", "ok": True, "detail": f"Kali IP ready: {resolved_host}"})
 
     ensure_ed25519_keypair()
+    clean_user = (ssh_username or "kali").strip()
     save_kali_connection_info(
         db,
         ssh_host=resolved_host,
         ssh_port=ssh_port,
-        ssh_username=(ssh_username or "kali").strip(),
+        ssh_username=clean_user,
     )
+
+    # 3b. If SSH port is closed on Kali, try starting SSH automatically via VirtualBox Guest Additions
+    if not _is_tcp_port_open(resolved_host, ssh_port):
+        if ssh_password and ssh_password.strip():
+            started_ssh = _enable_ssh_via_guestcontrol(
+                db, vm_record.vbox_uuid, clean_user, ssh_password
+            )
+            if started_ssh:
+                for _ in range(8):
+                    if _is_tcp_port_open(resolved_host, ssh_port, timeout=1.0):
+                        break
+                    time.sleep(0.5)
+                steps.append(
+                    {
+                        "step": "start_kali_ssh",
+                        "ok": True,
+                        "detail": "Automatically enabled & started OpenSSH inside Kali via Guest Additions.",
+                    }
+                )
 
     # 4. Install Ed25519 key if one-time password provided, or verify existing key
     if ssh_password and ssh_password.strip():
-        bootstrap_ssh_key_with_password(db, ssh_password)
-        steps.append(
-            {
-                "step": "install_ssh_key",
-                "ok": True,
-                "detail": "Installed Ed25519 key into Kali ~/.ssh/authorized_keys.",
-            }
-        )
+        try:
+            bootstrap_ssh_key_with_password(db, ssh_password)
+            steps.append(
+                {
+                    "step": "install_ssh_key",
+                    "ok": True,
+                    "detail": "Installed Ed25519 key into Kali ~/.ssh/authorized_keys.",
+                }
+            )
+        except Exception as exc:
+            if not _is_tcp_port_open(resolved_host, ssh_port):
+                raise ValueError(
+                    f"SSH port {ssh_port} is still closed on {resolved_host}. Verify your Kali password or run `sudo systemctl enable --now ssh` inside Kali."
+                ) from exc
+            raise
 
     try:
         ssh_res = test_ssh_connection(db)
     except paramiko.AuthenticationException as exc:
         raise ValueError(
-            f"SSH authentication failed for {ssh_username}@{resolved_host}. Enter your Kali password once in 'First-Time Kali Setup' to pair automatically."
+            f"SSH authentication failed for {clean_user}@{resolved_host}. Enter your Kali password once below to pair automatically."
         ) from exc
     except Exception as exc:
         raise ValueError(
-            f"Could not reach SSH on {resolved_host}:{ssh_port}. Inside Kali run: sudo systemctl enable --now ssh"
+            f"SSH is stopped on {resolved_host}:{ssh_port}. Enter your 1st-time Kali password below so HTB Connect can auto-start SSH, or run `sudo systemctl enable --now ssh` inside Kali."
         ) from exc
 
     steps.append(
